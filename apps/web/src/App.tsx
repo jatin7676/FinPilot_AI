@@ -5,7 +5,7 @@ import { CalculatorGauge, SliderMoneyField, SliderNumberField } from './Calculat
 import { CopilotDrawer } from './CopilotDrawer'
 import type { CopilotApiResponse, CopilotTurn } from './CopilotDrawer'
 
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080').replace(/\/$/, '')
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? 'http://localhost:8080' : '')).replace(/\/$/, '')
 const fdRateSource = 'https://www.icici.bank.in/personal-banking/deposits/fixed-deposit/fd-interest-rates'
 const fdRatePublished = '5 October 2026'
 
