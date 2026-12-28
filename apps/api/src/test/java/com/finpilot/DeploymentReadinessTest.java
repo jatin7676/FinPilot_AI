@@ -47,6 +47,10 @@ class DeploymentReadinessTest {
                 .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"));
         mvc.perform(get("/actuator/health")).andExpect(status().isOk());
 
+        // SPA root path is publicly permitted (not blocked with 401; 404 is expected in unit tests without static bundle).
+        int rootStatus = mvc.perform(get("/")).andReturn().getResponse().getStatus();
+        assertTrue(rootStatus != 401 && rootStatus != 403);
+
         // Sensitive actuator endpoints are not publicly exposed.
         int envStatus = mvc.perform(get("/actuator/env")).andReturn().getResponse().getStatus();
         int beansStatus = mvc.perform(get("/actuator/beans")).andReturn().getResponse().getStatus();

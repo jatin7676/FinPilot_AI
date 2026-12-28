@@ -1,0 +1,50 @@
+services:
+  - type: web
+    name: finpilot-ai
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile.render
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: SERVER_FORWARD_HEADERS_STRATEGY
+        value: framework
+      - key: SERVER_TOMCAT_THREADS_MAX
+        value: "20"
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: RATE_LIMIT_AUTH_PER_MIN
+        value: "20"
+      - key: RATE_LIMIT_ASSISTANT_PER_MIN
+        value: "12"
+      - key: RATE_LIMIT_COPILOT_PER_MIN
+        value: "20"
+      - key: RATE_LIMIT_TRUST_PROXY
+        value: "true"
+      - key: ASSISTANT_STORE
+        value: jdbc
+      - key: RESEARCH_CACHE_STORE
+        value: jdbc
+      - key: ASSISTANT_ENABLED
+        value: "true"
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite
+      - key: JAVA_TOOL_OPTIONS
+        value: "-Xms128m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC"
+      # Fill these private values in the Render Dashboard (never commit real values to GitHub):
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
