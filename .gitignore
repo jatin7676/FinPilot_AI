@@ -1,0 +1,30 @@
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.local
+
+# Java / Maven
+target/
+**/target/
+.mvn/timing.properties
+
+# JavaScript / Vite
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+coverage/
+
+# IDE and OS files
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp

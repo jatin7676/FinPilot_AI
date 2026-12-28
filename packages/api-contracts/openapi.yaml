@@ -1,0 +1,780 @@
+openapi: 3.1.0
+info:
+  title: FinPilot API
+  version: 1.0.0
+  description: Versioned API for the FinPilot financial planning and research platform.
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerAuth: []
+  - cookieAuth: []
+paths:
+  /api/v1/health:
+    get:
+      operationId: getApiHealth
+      summary: Check API and PostgreSQL connectivity
+      security: []
+      responses:
+        '200':
+          description: API and database are available.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthResponse' }
+        '503':
+          description: API is running but the database check failed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthResponse' }
+  /api/v1/auth/register:
+    post:
+      operationId: registerUser
+      summary: Create a user account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '201':
+          description: Account created and access token issued.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { description: An account with that email already exists. }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/auth/login:
+    post:
+      operationId: loginUser
+      summary: Sign in and issue an access token (and HttpOnly session cookie)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '200':
+          description: Access token issued and HttpOnly session cookie set.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { description: Email or password is incorrect. }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/auth/logout:
+    post:
+      operationId: logoutUser
+      summary: Clear the HttpOnly session cookie
+      security: []
+      responses:
+        '204': { description: Session cookie cleared. }
+  /api/v1/auth/me:
+    get:
+      operationId: getCurrentUser
+      summary: Verify the current session and return basic user identity
+      responses:
+        '200':
+          description: Authenticated user identity.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/profile:
+    get:
+      operationId: getProfile
+      summary: Read the authenticated user's financial profile
+      responses:
+        '200':
+          description: Profile fields for the current user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      operationId: updateProfile
+      summary: Save the authenticated user's financial profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfileInput' }
+      responses:
+        '200':
+          description: Updated profile.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/financial/summary:
+    get:
+      operationId: getFinancialSummary
+      summary: Calculate the authenticated user's deterministic financial summary
+      parameters:
+        - name: emergencyTargetMonths
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 24, default: 6 }
+      responses:
+        '200':
+          description: Summary derived from the user's saved profile.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinancialSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/financial/goal-projection:
+    post:
+      operationId: projectGoal
+      summary: Project savings toward a target without assumed investment returns
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GoalProjectionInput' }
+      responses:
+        '200':
+          description: Deterministic goal projection and contribution requirement.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GoalProjection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/financial/fd-scenario:
+    post:
+      operationId: calculateFixedDepositScenario
+      summary: Calculate an illustrative quarterly compounded FD scenario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FixedDepositInput' }
+      responses:
+        '200':
+          description: FD scenario with assumptions.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FixedDepositScenario' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/financial/sip-scenario:
+    post:
+      operationId: calculateSipScenario
+      summary: Calculate an illustrative monthly end-of-period SIP scenario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SipInput' }
+      responses:
+        '200':
+          description: SIP scenario with assumptions and hypothetical returns.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SipScenario' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/catalogue/products:
+    get:
+      operationId: listCatalogueProducts
+      summary: List catalogue products with source and freshness metadata
+      parameters:
+        - name: type
+          in: query
+          schema: { $ref: '#/components/schemas/ProductType' }
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 120 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Page of product catalogue records.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/catalogue/products/{slug}:
+    get:
+      operationId: getCatalogueProduct
+      summary: Read a catalogue product and its provenance metadata
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Product record with source, observation, ingestion and status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Product not found. }
+  /api/v1/catalogue/products/compare:
+    post:
+      operationId: compareCatalogueProducts
+      summary: Compare two to four catalogue products on supported fields
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductComparisonInput' }
+      responses:
+        '200':
+          description: Side-by-side product records and comparison limitations.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductComparison' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: A requested product was not found. }
+  /api/v1/research/funds:
+    get:
+      operationId: searchMutualFundResearch
+      summary: Search and filter sourced mutual-fund scheme records
+      description: >-
+        The default view contains up to 30 representative active Direct Growth schemes, grouped
+        across large, mid, and small cap where provider coverage permits. The selection is
+        alphabetical and is not a ranking. Data and historical NAV are provided by mfnav.in.
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 120 }
+        - name: category
+          in: query
+          schema: { type: string, maxLength: 40, enum: [large-cap, mid-cap, small-cap, flexi-cap, large-mid-cap, multi-cap, elss, index, liquid, short-term-debt, gold, hybrid] }
+        - name: plan
+          in: query
+          schema: { type: string, enum: [Direct, Regular] }
+        - name: option
+          in: query
+          schema: { type: string, enum: [Growth, IDCW] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+      responses:
+        '200':
+          description: Sourced schemes and provider disclosure.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResearchFundPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/assistant:
+    post:
+      operationId: askAssistant
+      summary: Ask the authenticated user's bounded financial assistant
+      description: Uses only request-scoped read-only financial and mutual-fund tools. Requires ASSISTANT_ENABLED and a configured chat model.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssistantRequest' }
+      responses:
+        '200':
+          description: Structured answer with assumptions, sources, warnings, and run metadata.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AssistantResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { description: The model failed or returned an invalid structured response. }
+        '503': { description: The assistant is disabled or no model is configured. }
+  /api/v1/assistant/copilot:
+    post:
+      operationId: askFinnCopilot
+      summary: Ask Finn, the compact screen-aware side assistant
+      description: Lightweight Q&A scoped to the active screen without leaving the workflow. Shares rate-limit and safety boundaries.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CopilotRequest' }
+      responses:
+        '200':
+          description: Short answer with sources, warnings, and run metadata.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CopilotResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { description: The model failed or returned an invalid response. }
+        '503': { description: The assistant is disabled or no model is configured. }
+  /api/v1/assistant/{conversationId}:
+    delete:
+      operationId: clearAssistantConversation
+      summary: Clear an active assistant or Finn conversation belonging to the current user
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Conversation cleared. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Conversation not found for this user. }
+  /api/v1/research/funds/{schemeCode}:
+    get:
+      operationId: getMutualFundResearchDetail
+      summary: Read a sourced scheme detail and historical performance
+      parameters:
+        - name: schemeCode
+          in: path
+          required: true
+          schema: { type: string, pattern: '^(?:[0-9]{4,8}|[A-Za-z0-9]{12})$' }
+      responses:
+        '200':
+          description: Scheme metadata, 1/3/5-year NAV and SIP scenario measures, and source methodology.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResearchFundDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Scheme or current NAV not found. }
+        '503': { description: The external mutual-fund NAV source is unavailable. }
+  /api/v1/goals:
+    get:
+      operationId: listGoals
+      summary: List the authenticated user's goals
+      responses:
+        '200':
+          description: Goals belonging to the current user.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Goal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: createGoal
+      summary: Create a goal for the authenticated user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GoalInput' }
+      responses:
+        '201':
+          description: Goal created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Goal' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/goals/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: updateGoal
+      summary: Update a goal owned by the authenticated user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GoalInput' }
+      responses:
+        '200':
+          description: Updated goal.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Goal' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Goal not found for this user. }
+    delete:
+      operationId: deleteGoal
+      summary: Delete a goal owned by the authenticated user
+      responses:
+        '204': { description: Goal deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Goal not found for this user. }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: finpilot_session
+  responses:
+    BadRequest:
+      description: Request fields are invalid.
+    Unauthorized:
+      description: A valid access token or session cookie is required.
+    TooManyRequests:
+      description: Rate limit exceeded; retry after the interval indicated in Retry-After.
+      headers:
+        Retry-After:
+          schema: { type: integer, minimum: 1 }
+  schemas:
+    AssistantRequest:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string, minLength: 1, maxLength: 2000 }
+        conversationId: { type: [string, 'null'], format: uuid }
+    CopilotRequest:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string, minLength: 1, maxLength: 1000 }
+        conversationId: { type: [string, 'null'], format: uuid }
+        pageContext: { type: [string, 'null'], maxLength: 40 }
+        screenSnapshot: { type: [string, 'null'], maxLength: 600 }
+    FollowUpQuestion:
+      type: object
+      required: [question, options]
+      properties:
+        question: { type: string }
+        options: { type: array, items: { type: string } }
+    AssistantRunMetadata:
+      type: object
+      required: [runId, model, toolsUsed, durationMillis]
+      properties:
+        runId: { type: string, format: uuid }
+        model: { type: string }
+        toolsUsed: { type: array, items: { type: string } }
+        durationMillis: { type: integer, minimum: 0 }
+    AssistantResponse:
+      type: object
+      required: [conversationId, answer, assumptions, sources, warnings, run]
+      properties:
+        conversationId: { type: string, format: uuid }
+        answer: { type: string }
+        assumptions: { type: array, items: { type: string } }
+        sources: { type: array, items: { type: string } }
+        warnings: { type: array, items: { type: string } }
+        clarificationQuestion: { type: [string, 'null'] }
+        researchExamples:
+          type: array
+          items: { $ref: '#/components/schemas/ResearchFundDetail' }
+        followUpQuestions:
+          type: array
+          items: { $ref: '#/components/schemas/FollowUpQuestion' }
+        run: { $ref: '#/components/schemas/AssistantRunMetadata' }
+    CopilotResponse:
+      type: object
+      required: [conversationId, answer, sources, warnings, run]
+      properties:
+        conversationId: { type: string, format: uuid }
+        answer: { type: string }
+        sources: { type: array, items: { type: string } }
+        warnings: { type: array, items: { type: string } }
+        run: { $ref: '#/components/schemas/AssistantRunMetadata' }
+    UserSummary:
+      type: object
+      required: [id, email]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+    HealthResponse:
+      type: object
+      required: [status, database]
+      properties:
+        status: { type: string, enum: [UP, DEGRADED] }
+        database: { type: string, enum: [UP, DOWN] }
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 10, maxLength: 72, format: password }
+    AuthResponse:
+      type: object
+      required: [accessToken, expiresAt, user]
+      properties:
+        accessToken: { type: string }
+        expiresAt: { type: string, format: date-time }
+        user:
+          type: object
+          required: [id, email]
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string, format: email }
+    ProfileInput:
+      type: object
+      required: [monthlyIncome, monthlyExpenses, savingsBalance, liabilitiesBalance, monthlyObligations]
+      properties:
+        monthlyIncome: { type: number, minimum: 0, multipleOf: 0.01 }
+        monthlyExpenses: { type: number, minimum: 0, multipleOf: 0.01 }
+        savingsBalance: { type: number, minimum: 0, multipleOf: 0.01 }
+        liabilitiesBalance: { type: number, minimum: 0, multipleOf: 0.01 }
+        monthlyObligations: { type: number, minimum: 0, multipleOf: 0.01 }
+        employmentType: { type: [string, 'null'], enum: [FULL_TIME, PART_TIME, SELF_EMPLOYED, STUDENT, OTHER, null] }
+        fullName: { type: [string, 'null'], maxLength: 100 }
+        preferredName: { type: [string, 'null'], maxLength: 60 }
+        city: { type: [string, 'null'], maxLength: 100 }
+        state: { type: [string, 'null'], maxLength: 100 }
+        ageRange: { type: [string, 'null'], enum: [AGE_18_24, AGE_25_34, AGE_35_44, AGE_45_54, AGE_55_PLUS, null] }
+        companyName: { type: [string, 'null'], maxLength: 160 }
+        jobTitle: { type: [string, 'null'], maxLength: 100 }
+        industry: { type: [string, 'null'], maxLength: 100 }
+        dependentsCount: { type: [integer, 'null'], minimum: 0, maximum: 20 }
+    Profile:
+      allOf:
+        - $ref: '#/components/schemas/ProfileInput'
+        - type: object
+          required: [userId, updatedAt]
+          properties:
+            userId: { type: string, format: uuid }
+            updatedAt: { type: string, format: date-time }
+    GoalInput:
+      type: object
+      required: [title, targetAmount, targetDate, priority]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 100 }
+        targetAmount: { type: number, exclusiveMinimum: 0, multipleOf: 0.01 }
+        targetDate: { type: string, format: date }
+        priority: { type: string, enum: [LOW, MEDIUM, HIGH] }
+    Goal:
+      allOf:
+        - $ref: '#/components/schemas/GoalInput'
+        - type: object
+          required: [id, createdAt, updatedAt]
+          properties:
+            id: { type: string, format: uuid }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+    FinancialSummary:
+      type: object
+      required: [monthlySurplus, monthlyObligations, netWorth, emergencyTargetMonths, emergencyFundTarget, emergencyFundGap, healthStatus, assumptions]
+      properties:
+        monthlySurplus: { type: number, multipleOf: 0.01 }
+        savingsRatePercent: { type: [number, 'null'], multipleOf: 0.01 }
+        monthlyObligations: { type: number, multipleOf: 0.01 }
+        netWorth: { type: number, multipleOf: 0.01 }
+        emergencyTargetMonths: { type: integer }
+        emergencyFundTarget: { type: number, multipleOf: 0.01 }
+        emergencyFundGap: { type: number, multipleOf: 0.01 }
+        emergencyCoverageMonths: { type: [number, 'null'] }
+        healthStatus: { type: string, enum: [NEGATIVE_SURPLUS, BUILDING_RESERVES, POSITIVE_SURPLUS] }
+        assumptions: { type: string }
+    GoalProjectionInput:
+      type: object
+      required: [targetAmount, currentSavings, monthlyContribution, months]
+      properties:
+        targetAmount: { type: number, minimum: 0, multipleOf: 0.01 }
+        currentSavings: { type: number, minimum: 0, multipleOf: 0.01 }
+        monthlyContribution: { type: number, minimum: 0, multipleOf: 0.01 }
+        months: { type: integer, minimum: 1, maximum: 1200 }
+    GoalProjection:
+      type: object
+      required: [targetAmount, projectedBalance, remainingGap, requiredMonthlyContribution, feasible, assumptions]
+      properties:
+        targetAmount: { type: number, multipleOf: 0.01 }
+        projectedBalance: { type: number, multipleOf: 0.01 }
+        remainingGap: { type: number, multipleOf: 0.01 }
+        requiredMonthlyContribution: { type: number, multipleOf: 0.01 }
+        monthsToTarget: { type: [integer, 'null'] }
+        feasible: { type: boolean }
+        assumptions: { type: string }
+    FixedDepositInput:
+      type: object
+      required: [principal, annualRatePercent, tenureMonths]
+      properties:
+        principal: { type: number, exclusiveMinimum: 0, multipleOf: 0.01 }
+        annualRatePercent: { type: number, minimum: 0, maximum: 100 }
+        tenureMonths: { type: integer, minimum: 3, maximum: 600, multipleOf: 3 }
+    FixedDepositScenario:
+      type: object
+      required: [principal, annualRatePercent, tenureMonths, maturityAmount, interestEarned, assumptions]
+      properties:
+        principal: { type: number, multipleOf: 0.01 }
+        annualRatePercent: { type: number }
+        tenureMonths: { type: integer }
+        maturityAmount: { type: number, multipleOf: 0.01 }
+        interestEarned: { type: number, multipleOf: 0.01 }
+        assumptions: { type: string }
+    SipInput:
+      type: object
+      required: [monthlyContribution, annualRatePercent, tenureMonths]
+      properties:
+        monthlyContribution: { type: number, exclusiveMinimum: 0, multipleOf: 0.01 }
+        annualRatePercent: { type: number, minimum: 0, maximum: 100 }
+        tenureMonths: { type: integer, minimum: 1, maximum: 1200 }
+    SipScenario:
+      type: object
+      required: [monthlyContribution, annualRatePercent, tenureMonths, investedAmount, estimatedValue, estimatedGain, assumptions]
+      properties:
+        monthlyContribution: { type: number, multipleOf: 0.01 }
+        annualRatePercent: { type: number }
+        tenureMonths: { type: integer }
+        investedAmount: { type: number, multipleOf: 0.01 }
+        estimatedValue: { type: number, multipleOf: 0.01 }
+        estimatedGain: { type: number, multipleOf: 0.01 }
+        assumptions: { type: string }
+    ResearchFundSummary:
+      type: object
+      required: [schemeCode, schemeName, fundHouse, planType, optionType, category, subCategory, dormant]
+      properties:
+        schemeCode: { type: string }
+        schemeName: { type: string }
+        fundHouse: { type: string }
+        planType: { type: string }
+        optionType: { type: string }
+        isin: { type: [string, 'null'] }
+        category: { type: string }
+        subCategory: { type: string }
+        marketCapGroup: { type: [string, 'null'] }
+        latestNav: { type: [number, 'null'] }
+        latestNavDate: { type: [string, 'null'], format: date }
+        dormant: { type: boolean }
+    ResearchFundPage:
+      type: object
+      required: [items, page, size, totalItems, sourceName, sourceTermsUrl, selectionNote]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ResearchFundSummary' }
+        page: { type: integer }
+        size: { type: integer }
+        totalItems: { type: integer, format: int64 }
+        sourceName: { type: string }
+        sourceTermsUrl: { type: string, format: uri }
+        selectionNote: { type: string }
+    ResearchFundPerformance:
+      type: object
+      required: [years, endDate, chart]
+      properties:
+        years: { type: integer, enum: [1, 3, 5] }
+        startDate: { type: [string, 'null'], format: date }
+        endDate: { type: string, format: date }
+        fundCagrPercent: { type: [number, 'null'] }
+        fundTotalReturnPercent: { type: [number, 'null'] }
+        sipXirrPercent: { type: [number, 'null'] }
+        sipInvestedAmount: { type: [number, 'null'] }
+        sipValueAtEnd: { type: [number, 'null'] }
+        chart:
+          type: array
+          items:
+            type: object
+            required: [date, indexedNav]
+            properties:
+              date: { type: string, format: date }
+              indexedNav: { type: number }
+    RiskPeriod:
+      type: object
+      required: [years]
+      properties:
+        years: { type: integer }
+        volatilityPercent: { type: [number, 'null'] }
+        maxDrawdownPercent: { type: [number, 'null'] }
+        sharpeRatio: { type: [number, 'null'] }
+        sortinoRatio: { type: [number, 'null'] }
+    ProviderMetrics:
+      type: object
+      required: [riskPeriods]
+      properties:
+        asOfDate: { type: [string, 'null'], format: date }
+        cagr7yPercent: { type: [number, 'null'] }
+        cagr10yPercent: { type: [number, 'null'] }
+        cagrInceptionPercent: { type: [number, 'null'] }
+        riskPeriods:
+          type: array
+          items: { $ref: '#/components/schemas/RiskPeriod' }
+    ResearchFundDetail:
+      type: object
+      required: [scheme, performance, sourceName, sourceUrl, methodology, limitations]
+      properties:
+        scheme: { $ref: '#/components/schemas/ResearchFundSummary' }
+        fundStructure: { type: [string, 'null'] }
+        earliestNavDate: { type: [string, 'null'], format: date }
+        launchDate: { type: [string, 'null'], format: date }
+        averageAumRupees: { type: [number, 'null'] }
+        aumPeriod: { type: [string, 'null'] }
+        aumPeriodEnd: { type: [string, 'null'], format: date }
+        performance:
+          type: array
+          items: { $ref: '#/components/schemas/ResearchFundPerformance' }
+        sourceName: { type: string }
+        sourceUrl: { type: string, format: uri }
+        methodology:
+          type: array
+          items:
+            type: object
+            required: [title, detail]
+            properties:
+              title: { type: string }
+              detail: { type: string }
+        limitations: { type: string }
+        providerMetrics:
+          oneOf:
+            - $ref: '#/components/schemas/ProviderMetrics'
+            - type: 'null'
+    ProductType:
+      type: string
+      enum: [FIXED_DEPOSIT, SAVINGS_ACCOUNT, MUTUAL_FUND]
+    DataStatus:
+      type: string
+      enum: [SAMPLE, CURRENT, STALE, MISSING]
+    Product:
+      type: object
+      required: [id, slug, name, type, provider, category, description, minimumInvestment, dataStatus, synthetic]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        type: { $ref: '#/components/schemas/ProductType' }
+        provider: { type: string }
+        category: { type: string }
+        description: { type: string }
+        minimumInvestment: { type: [number, 'null'], multipleOf: 0.01 }
+        fundHouse: { type: [string, 'null'] }
+        schemeType: { type: [string, 'null'] }
+        plan: { type: [string, 'null'] }
+        option: { type: [string, 'null'] }
+        sourceName: { type: [string, 'null'] }
+        sourceUrl: { type: [string, 'null'], format: uri }
+        publishedDate: { type: [string, 'null'], format: date }
+        observedAt: { type: [string, 'null'], format: date-time }
+        ingestedAt: { type: [string, 'null'], format: date-time }
+        dataStatus: { $ref: '#/components/schemas/DataStatus' }
+        synthetic: { type: boolean }
+    ProductPage:
+      type: object
+      required: [items, page, size, totalItems]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Product' }
+        page: { type: integer }
+        size: { type: integer }
+        totalItems: { type: integer, format: int64 }
+    ProductComparisonInput:
+      type: object
+      required: [slugs]
+      properties:
+        slugs:
+          type: array
+          minItems: 2
+          maxItems: 4
+          uniqueItems: true
+          items: { type: string, minLength: 1 }
+    ProductComparison:
+      type: object
+      required: [products, comparedFields, limitations]
+      properties:
+        products:
+          type: array
+          items: { $ref: '#/components/schemas/Product' }
+        comparedFields:
+          type: array
+          items: { type: string }
+        limitations: { type: string }
